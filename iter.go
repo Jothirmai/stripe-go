@@ -428,6 +428,12 @@ func v2ListHeaderParams(params *Params) Params {
 // It returns an error if the fetch fails.
 func (l *V2List[T]) page(ctx context.Context, params ParamsContainer) {
 	next, err := l.fetch(ctx, l.v2Page.NextPageURL, params)
+	if next == nil {
+		next = &V2Page[T]{}
+		if err == nil {
+			err = errors.New("invalid v2 list response: nil page")
+		}
+	}
 	l.v2Page = next
 	if err != nil {
 		l.err = err
@@ -658,7 +664,7 @@ func maybeAddLastResponseV2[T any](page *V2Page[T]) error {
 
 // hasMore returns true if there is another page of items to fetch.
 func (l *V2List[T]) hasMore() bool {
-	if l == nil {
+	if l == nil || l.err != nil {
 		return false
 	}
 	return l.v2Page.NextPageURL != ""
