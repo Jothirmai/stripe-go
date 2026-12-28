@@ -776,7 +776,18 @@ func (s *BackendImplementation) RawRequest(method, path, key, content string, pa
 	}
 
 	handleResponse := func(res *http.Response, err error) (interface{}, error) {
-		return s.handleResponseBufferingErrors(res, err)
+		reader, err := s.handleResponseBufferingErrors(res, err)
+		if err != nil {
+			return nil, err
+		}
+		body, err := io.ReadAll(reader)
+		if closeErr := reader.Close(); closeErr != nil {
+			s.logWarnf(req.Context(), "Error closing response body: %v", closeErr)
+		}
+		if err != nil {
+			return nil, &bodyReadError{err: err}
+		}
+		return body, nil
 	}
 
 	buf := bytes.NewBufferString(content)
@@ -787,15 +798,8 @@ func (s *BackendImplementation) RawRequest(method, path, key, content string, pa
 		s.recordRequestMetrics(req, outcome)
 		return nil, err
 	}
-	body, err := io.ReadAll(result.(io.ReadCloser))
-	if err != nil {
-		outcome.err = classifyConnectionError(err)
-	}
 	s.recordRequestMetrics(req, outcome)
-	if err != nil {
-		return nil, err
-	}
-	return newAPIResponse(resp, body, requestDuration), nil
+	return newAPIResponse(resp, result.([]byte), requestDuration), nil
 }
 
 // CallRaw is the implementation for invoking Stripe APIs internally without a backend.
